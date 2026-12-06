@@ -78,8 +78,12 @@ commit / handoff report for exact counts.
 
 ## Outstanding — user actions / production (NOT started)
 
-- **Business email confirmation** — a confirmation link was sent to
-  `erpsuite98@gmail.com`. Pending user action; not a code task.
+- **Business email confirmation** — COMPLETED 2026-12-06 ~05:06–05:10 PKT:
+  the link sent to `erpsuite98@gmail.com` was opened and accepted — Meta
+  redirected to Business Settings with no error, no pending
+  email-confirmation task, and the email is listed as the business contact.
+  Caveat: Meta showed no literal "email confirmed" banner/badge. Business
+  Verification is separate and still "Unverified" (not started).
 - **Temporary token** — copy from the Meta App dashboard into Hostinger
   env (`WHATSAPP_ACCESS_TOKEN`) at deploy time. It expires; a production
   system-user token is a separate step.

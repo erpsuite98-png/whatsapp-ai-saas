@@ -4,7 +4,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const { query } = require('../db/pool');
 const config = require('../config/env');
-const { signAccessToken, signRefreshToken, hashPassword, verifyPassword, requireAuth } = require('../middleware/auth');
+const { signAccessToken, signRefreshToken, hashPassword, verifyPassword, requireAuth, refreshTokenExpiresAt, storeRefreshToken, revokeRefreshToken, isRefreshTokenRevoked, recordFailedLogin, isLockedOut, resetFailedLogins } = require('../middleware/auth');
 const billing = require('../services/billing');
 const { slugify, ApiError } = require('../utils/helpers');
 const { auditLog } = require('../middleware/errorHandler');
@@ -13,6 +13,18 @@ const router = express.Router();
 
 function tokensFor(user) {
   return { accessToken: signAccessToken(user), refreshToken: signRefreshToken(user) };
+}
+
+// Best-effort: storing the refresh-token hash must never fail a login /
+// register / refresh (e.g. migration 002 not applied yet). Revocation
+// simply cannot be enforced until the table exists — see the warning.
+async function storeRefreshTokenBestEffort(user, refreshToken) {
+  try {
+    await storeRefreshToken(query, user.id, user.tenant_id, refreshToken, refreshTokenExpiresAt());
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[auth] could not store refresh token (migration 002 may not be applied yet):', e.message);
+  }
 }
 
 router.post('/register', async (req, res, next) => {
@@ -45,7 +57,9 @@ router.post('/register', async (req, res, next) => {
     }
     const userRow = { id: user.insertId, tenant_id: tenantId, role: 'owner', email };
     await auditLog({ tenantId, userId: user.insertId, action: 'register', entityType: 'tenant', entityId: tenantId, ipAddress: req.ip });
-    res.status(201).json({ ...tokensFor(userRow), user: { id: userRow.id, email, fullName: fullName || null, tenantId, role: 'owner' } });
+    const tokens = tokensFor(userRow);
+    await storeRefreshTokenBestEffort(userRow, tokens.refreshToken);
+    res.status(201).json({ ...tokens, user: { id: userRow.id, email, fullName: fullName || null, tenantId, role: 'owner' } });
   } catch (e) { next(e); }
 });
 
@@ -53,13 +67,25 @@ router.post('/login', async (req, res, next) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) throw new ApiError(400, 'email and password are required');
+    // Per-account lockout (5 failures in 15 min => locked 15 min). The
+    // 429 message is generic and never reveals whether the account exists.
+    if (isLockedOut(email)) {
+      throw new ApiError(429, 'Too many failed login attempts. Please try again later.');
+    }
     const [user] = await query('SELECT * FROM users WHERE email = ? AND is_active = 1 LIMIT 1', [email]);
     if (!user || !(await verifyPassword(password, user.password_hash))) {
+      recordFailedLogin(email);
+      if (isLockedOut(email)) {
+        throw new ApiError(429, 'Too many failed login attempts. Please try again later.');
+      }
       throw new ApiError(401, 'Invalid email or password');
     }
+    resetFailedLogins(email);
     await query('UPDATE users SET last_login_at = NOW() WHERE id = ?', [user.id]);
     await auditLog({ tenantId: user.tenant_id, userId: user.id, action: 'login', ipAddress: req.ip });
-    res.json({ ...tokensFor(user), user: { id: user.id, email: user.email, fullName: user.full_name, tenantId: user.tenant_id, role: user.role } });
+    const tokens = tokensFor(user);
+    await storeRefreshTokenBestEffort(user, tokens.refreshToken);
+    res.json({ ...tokens, user: { id: user.id, email: user.email, fullName: user.full_name, tenantId: user.tenant_id, role: user.role } });
   } catch (e) { next(e); }
 });
 
@@ -71,10 +97,41 @@ router.post('/refresh', async (req, res, next) => {
     if (payload.type !== 'refresh') throw new ApiError(401, 'Invalid refresh token');
     const [user] = await query('SELECT * FROM users WHERE id = ? AND is_active = 1 LIMIT 1', [payload.sub]);
     if (!user) throw new ApiError(401, 'Invalid refresh token');
-    res.json(tokensFor(user));
+    // Revocation check (migration 002). If the table does not exist yet
+    // the check is skipped with a warning — it is enforced once the
+    // migration is applied; it must never 500 a refresh before then.
+    let revoked = false;
+    try {
+      revoked = await isRefreshTokenRevoked(query, refreshToken);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[auth] refresh-token revocation check unavailable (migration 002 may not be applied yet):', e.message);
+    }
+    if (revoked) throw new ApiError(401, 'Invalid refresh token');
+    const tokens = tokensFor(user);
+    await storeRefreshTokenBestEffort(user, tokens.refreshToken);
+    res.json(tokens);
   } catch (e) {
     next(e.name === 'JsonWebTokenError' || e.name === 'TokenExpiredError' ? new ApiError(401, 'Invalid or expired refresh token') : e);
   }
+});
+
+// Revokes the supplied refresh token so it can no longer be used to mint
+// access tokens. Always returns success — whether the token existed or
+// not — so logout never leaks token validity.
+router.post('/logout', async (req, res, next) => {
+  try {
+    const { refreshToken } = req.body || {};
+    if (refreshToken) {
+      try {
+        await revokeRefreshToken(query, refreshToken);
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn('[auth] could not revoke refresh token (migration 002 may not be applied yet):', e.message);
+      }
+    }
+    res.json({ data: { loggedOut: true } });
+  } catch (e) { next(e); }
 });
 
 router.get('/me', requireAuth, async (req, res, next) => {

@@ -164,14 +164,99 @@ Node.js >= 18 is assumed — **UNVERIFIED / TO CHECK** on Hostinger (see file 03
 
 ## 10. What is still BLOCKED (do not invent)
 
+> Dated correction (2026-12-06): two lines below are now out of date and are
+> kept only as history. The Meta App **does** exist now (App "erpsuite",
+> ID `1419527270258251`, test WABA + test number claimed — see file 08), and
+> the Gemini API key **has** been created (see file 09 §f). The remaining
+> blockers in this section (Hostinger access, caps, payment details,
+> unwritten migrations) are still open.
+
 - Hostinger access **NOT received** — Node.js version, MySQL version, Cron
   minimum interval, env-var method are all UNVERIFIED (file 03).
 - Meta App **NOT created** — no App ID, app secret, verify token, test WABA or
   test phone number exist yet. Webhook signature tests cannot run.
+  [OUT OF DATE — see correction note above; file 08 is current.]
 - Gemini API key **NOT created** — no key, no confirmed Free Tier model.
+  [OUT OF DATE — key created 2026-12-06, see file 09 §f.]
 - Per-plan AI / conversation caps **NOT decided** by the user (schema leaves them NULL).
 - Manual-payment receiving details (JazzCash / EasyPaisa / bank) **NOT provided**
   — do not invent account numbers.
 - `refresh_tokens` table migration, per-account failed-login lockout, and the
   audit-archive Cron are designed above but **not yet written** — they are
   Phase 1 / Phase 6 work, not silent omissions.
+
+## 11. Deployment-time security setup (run on Hostinger, never commit secrets)
+
+Added 2026-12-06. Everything in this section happens **on the Hostinger
+server / database at deployment time**. Nothing here goes into the repo,
+into git, or into any file under `code/`. If a value below is generated,
+it goes straight into Hostinger env vars (hPanel → Advanced → Environment
+Variables, or the method Hostinger confirms at deployment time) and nowhere
+else.
+
+### Least-privilege MySQL user
+
+Do NOT run the app as the Hostinger default / root database user. Create a
+dedicated user that can only read and write rows in this app's database —
+no schema changes, no grants, no file access, no access to other databases.
+
+```sql
+-- Run once, in Hostinger phpMyAdmin (or the MySQL shell), as an admin user.
+-- Replace aiagent_db, aiagent_app, and the password with the real values.
+-- The password below is a placeholder — use a long random password and
+-- store it in the Hostinger env var DB_PASSWORD only.
+CREATE USER 'aiagent_app'@'localhost' IDENTIFIED BY 'REPLACE_WITH_A_LONG_RANDOM_PASSWORD';
+GRANT SELECT, INSERT, UPDATE, DELETE ON aiagent_db.* TO 'aiagent_app'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+Rules:
+- Granted: `SELECT, INSERT, UPDATE, DELETE` only, on this app's database only.
+- **Never granted:** `DROP, ALTER, CREATE, GRANT, FILE`, or any privilege on
+  `*.*` / `mysql.*` / any other database.
+- If the app later needs a migration (new table/column), run it once as the
+  admin user — do not widen the app user's grants to cover it.
+- Record the app DB username in file 05 at deployment time (username only —
+  never the password).
+
+### ENCRYPTION_KEY generation
+
+The app needs a 32-byte key for AES-256-GCM token encryption
+(`whatsapp_accounts.access_token_enc`). Generate it on the server (or any
+trusted local terminal) with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Copy the 64-hex-character output into the Hostinger env var
+`ENCRYPTION_KEY` only. **Do NOT paste the generated value into any file,
+chat message, ticket, or the repo.** Losing this key means every stored
+WhatsApp token becomes undecryptable — keep a copy in the user's password
+manager (or the agreed secret store) at the same time it is set in
+Hostinger. Key rotation, when ever needed, uses `rotateToken()` (§4) —
+never "just change the env var", or all stored tokens break at once.
+
+### JWT secret generation
+
+Same command, fresh output (never reuse the encryption key as the JWT secret):
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Copy the output into the Hostinger env var `JWT_SECRET` only (minimum 32
+characters — a 64-hex-char value satisfies this). Same rule: **env var
+only, never in the repo, never in chat.** Changing `JWT_SECRET` invalidates
+every issued token; all users are simply logged out and must log in again.
+
+### Checklist (tick at deployment time)
+
+- [ ] Dedicated MySQL user created with SELECT/INSERT/UPDATE/DELETE only.
+- [ ] App connects with that user (verify: `SHOW GRANTS` shows no
+      DROP/ALTER/GRANT/FILE, no `*.*`).
+- [ ] `ENCRYPTION_KEY` generated and set in Hostinger env vars only.
+- [ ] `JWT_SECRET` generated (different value) and set in Hostinger env vars only.
+- [ ] `GEMINI_API_KEY` set in Hostinger env vars only (key already created
+      2026-12-06 — see file 09 §f).
+- [ ] No generated value appears in any file, commit, or chat message.

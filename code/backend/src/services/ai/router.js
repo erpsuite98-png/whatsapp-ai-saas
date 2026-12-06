@@ -5,6 +5,10 @@
 //   2. Subscription / trial expired -> NO AI reply (system notice)
 //   3. Sensitive / transactional    -> FAQ ONLY, never Gemini; else human
 //   4. ENGINE A — Smart FAQ         -> high-confidence answer from tenant DB
+//   4b. AI cap check (Gemini only)   -> cap exceeded: human handover, no Gemini call
+//       FAQ answers are free/local and are NOT capped; the check runs only
+//       after FAQ misses, before Gemini. input.capCheck is supplied by the
+//       worker; if absent, the router proceeds as before (fail-open).
 //   5. ENGINE B — Gemini            -> non-sensitive, no FAQ match, quota left
 //   6. No answer / quota exhausted  -> polite fallback + human handover
 // The router never invents prices / availability / policies.
@@ -62,6 +66,13 @@ async function routeMessage(dbQuery, input) {
   if (faq.found && faq.answer) {
     await recordAiUsage(dbQuery, input.tenantId, 'faq', { requests: 1 });
     return { ...base, engine: 'faq', reply: faq.answer, confidence: faq.confidence, reason: `faq_match:${faq.source}` };
+  }
+  // Step 4b — AI cap (Gemini only). FAQ already missed, so a Gemini call
+  // is next; if the plan's AI cap is exhausted, hand over to a human
+  // instead and never call Gemini. No ai_usage row is recorded: no AI
+  // was used. input.capCheck absent => worker did not supply it; proceed.
+  if (input.capCheck && input.capCheck.allowed === false) {
+    return { ...base, engine: 'human', reply: FALLBACK_MESSAGES[language], confidence: faq.confidence, reason: 'ai_cap_exceeded', quotaExhausted: false, capExceeded: true };
   }
   if (isSensitive) {
     return { ...base, engine: 'human', reply: FALLBACK_MESSAGES[language], confidence: faq.confidence, reason: 'sensitive_no_faq_match_human_handover' };

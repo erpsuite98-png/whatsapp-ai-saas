@@ -24,6 +24,24 @@
 
 - 2026-12-06: Phase 0 preparation started. No credentials received yet.
   No live Hostinger / Meta deployment done. No Meta approvals invented.
+- 2026-12-06 ~04:45 PKT: Meta test number created — business portfolio
+  "Erpsuite" (business ID 1164845869271348), test WABA ID 1125014660368469,
+  test phone number ID 1530930656766890, test number +1 (555) 194-5793.
+  Business email confirmed ~05:06–05:10 PKT (link accepted, no pending
+  task; no literal "email confirmed" banner shown). Business Verification
+  still "Unverified" (separate step, not started).
+  No temporary access token generated. No Business Verification / App
+  Review / Advanced Access / Tech Provider / Embedded Signup started.
+- 2026-12-06: remaining pending items completed (code + docs): cap
+  enforcement (`checkAiCap`/`checkConversationCap`, calendar-month window,
+  wired into router/worker), tenant contact-phone field (migration 003),
+  `refresh_tokens` revocation (migration 002 + auth code), per-account
+  failed-login lockout, proposed caps + pending-decisions doc
+  (`files/09-pending-decisions.md`), QA plan marked (25/91 PASS local,
+  66 still need live Hostinger/Meta or manual checks),
+  external verification (`files/10-verification-2026-12-06.md`).
+  Still blocked on the USER: cap numbers, payment receiving details,
+  duplicate-trial rule, period discounts, brand name — see files/09.
 - Phase 0 files:
   - `files/01-architecture-and-phase0-plan.md`
   - `files/02-database-schema.sql`

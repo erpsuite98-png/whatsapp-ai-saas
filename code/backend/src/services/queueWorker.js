@@ -23,7 +23,7 @@ const config = require('../config/env');
 const { routeMessage } = require('./ai/router');
 const { detectLanguage } = require('./ai/language');
 const { sendWhatsAppMessage } = require('./whatsappClient');
-const { getCurrentSubscription, isAutomationAllowed, expireDueSubscriptions } = require('./billing');
+const { getCurrentSubscription, isAutomationAllowed, expireDueSubscriptions, checkAiCap } = require('./billing');
 const { checkTokenExpiries } = require('./tokenMonitor');
 
 const BACKOFF_MINUTES = [1, 5, 15, 60, 240];
@@ -94,6 +94,17 @@ async function handleProcessIncoming(job) {
 
   const sub = await getCurrentSubscription(query, tenantId);
   const subscriptionActive = isAutomationAllowed(sub);
+  // AI cap (Gemini only): checked before routing so the router can hand
+  // over to a human instead of calling Gemini when the cap is exhausted.
+  // A cap-query failure must not drop the customer's message, so it
+  // fails open (no capCheck passed) and logs a warning.
+  let capCheck;
+  try {
+    capCheck = await checkAiCap(query, tenantId);
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[queueWorker] checkAiCap failed, proceeding without a cap check:', e.message);
+  }
   // The router enforces the full locked order: human takeover (already
   // checked), subscription expiry, sensitive -> FAQ-only, FAQ, Gemini,
   // fallback -> human handover. Language is detected from the message.
@@ -106,6 +117,7 @@ async function handleProcessIncoming(job) {
     aiPaused: false,
     subscriptionActive,
     message: customerText,
+    capCheck,
     history: history.reverse().map((m) => ({ sender_type: m.sender_type, body_text: m.body_text })),
   });
   if (routed.engine === 'human' && !routed.reply) return; // human takeover: no reply

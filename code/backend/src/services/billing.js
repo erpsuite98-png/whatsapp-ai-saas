@@ -364,6 +364,80 @@ async function rejectPayment(paymentId, adminUserId, reason) {
   return updated[0];
 }
 
+// --- AI / conversation caps -------------------------------------------------
+// Plan caps (ai_messages_per_month, conversations_per_month) are NULL in
+// the seed: NULL means "not yet configured", NEVER "unlimited". Until the
+// caps are decided and seeded, the check fails OPEN (allowed) and logs a
+// warning — the UI must still never render NULL as "unlimited".
+// Window: CALENDAR MONTH, matching the per-month plan columns. ai_usage is
+// summed over usage_date >= 1st of the current month; conversations are
+// counted by created_at >= 1st of the current month.
+function monthStartIso() {
+  const d = new Date();
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-01`;
+}
+function capResult(cap, used, planName, allowed, reason) {
+  return { allowed, cap, used, planName, reason };
+}
+
+function planCapRow(rows) {
+  const row = rows[0] || null;
+  if (!row) return { cap: null, planName: null };
+  const cap = row.cap === null || row.cap === undefined ? null : Number(row.cap);
+  return { cap: Number.isNaN(cap) ? null : cap, planName: row.plan_name || null };
+}
+
+function warnCapNotConfigured(kind, tenantId, planName) {
+  // eslint-disable-next-line no-console
+  console.warn(`[billing] ${kind} cap is NOT CONFIGURED for tenant ${tenantId} (plan: ${planName || 'none'}) — allowing (fail-open). This is NOT "unlimited".`);
+}
+
+async function checkAiCap(dbQuery, tenantId) {
+  const planRows = await dbQuery(
+    `SELECT p.ai_messages_per_month AS cap, p.name AS plan_name
+     FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+     WHERE s.tenant_id = ? ORDER BY s.id DESC LIMIT 1`,
+    [tenantId]
+  );
+  const { cap, planName } = planCapRow(planRows);
+  const monthStart = monthStartIso();
+  const usageRows = await dbQuery(
+    'SELECT COALESCE(SUM(requests), 0) AS used FROM ai_usage WHERE tenant_id = ? AND usage_date >= ?',
+    [tenantId, monthStart]
+  );
+  const used = Number((usageRows[0] && usageRows[0].used) || 0);
+  if (cap === null) {
+    warnCapNotConfigured('AI', tenantId, planName);
+    return capResult(null, used, planName, true, 'cap_not_configured');
+  }
+  if (used >= cap) return capResult(cap, used, planName, false, 'ai_cap_exceeded');
+  return capResult(cap, used, planName, true, 'ok');
+}
+
+// Conversations are counted by creation date within the current calendar
+// month (conversations.created_at); a conversation created this month
+// counts once, however many messages it has.
+async function checkConversationCap(dbQuery, tenantId) {
+  const planRows = await dbQuery(
+    `SELECT p.conversations_per_month AS cap, p.name AS plan_name
+     FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+     WHERE s.tenant_id = ? ORDER BY s.id DESC LIMIT 1`,
+    [tenantId]
+  );
+  const { cap, planName } = planCapRow(planRows);
+  const usedRows = await dbQuery(
+    'SELECT COUNT(*) AS used FROM conversations WHERE tenant_id = ? AND created_at >= ?',
+    [tenantId, `${monthStartIso()} 00:00:00`]
+  );
+  const used = Number((usedRows[0] && usedRows[0].used) || 0);
+  if (cap === null) {
+    warnCapNotConfigured('Conversation', tenantId, planName);
+    return capResult(null, used, planName, true, 'cap_not_configured');
+  }
+  if (used >= cap) return capResult(cap, used, planName, false, 'conversation_cap_exceeded');
+  return capResult(cap, used, planName, true, 'ok');
+}
+
 // Billing transparency for the owner dashboard: per-number WhatsApp usage
 // + AI usage. Meta free-allowance is NOT hard-coded (TO_CHECK_META_PRICING);
 // Meta bills the tenant's own WABA, never the SaaS owner.
@@ -388,4 +462,5 @@ module.exports = {
   expireDueSubscriptions, logSubscriptionEvent, writeAudit,
   getPaymentInstructions, submitManualPayment, approvePayment, rejectPayment,
   getBillingTransparency, assertNoCardDetails, assertNoClientAmount,
+  checkAiCap, checkConversationCap,
 };

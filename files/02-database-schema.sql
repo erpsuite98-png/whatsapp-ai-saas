@@ -29,8 +29,8 @@ CREATE TABLE IF NOT EXISTS plans (
   max_businesses    INT NOT NULL DEFAULT 1,
   max_whatsapp_accounts INT NOT NULL DEFAULT 1,
   max_ai_agents     INT NOT NULL DEFAULT 1,
-  ai_messages_per_month INT NULL,                   -- NULL = unlimited (do NOT promise); TO CHECK: set per plan before launch
-  conversations_per_month INT NULL,                 -- NULL = unlimited; TO CHECK: set per plan before launch
+  ai_messages_per_month INT NULL,                   -- NULL = NOT YET CONFIGURED, never "unlimited"; set per plan before launch (proposed values in files/09-pending-decisions.md §a)
+  conversations_per_month INT NULL,                 -- NULL = NOT YET CONFIGURED, never "unlimited"; set per plan before launch
   features_json     JSON NULL,                      -- e.g. {"analytics":"basic","support":"email"}
   is_active         TINYINT(1) NOT NULL DEFAULT 1,
   created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

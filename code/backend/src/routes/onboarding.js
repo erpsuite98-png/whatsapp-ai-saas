@@ -14,12 +14,12 @@ const { auditLog } = require('../middleware/errorHandler');
 
 const router = express.Router();
 
-const PROFILE_FIELDS = ['business_name', 'industry', 'description', 'address', 'city', 'location_lat', 'location_lng', 'opening_hours_json', 'ai_instructions', 'default_language'];
+const PROFILE_FIELDS = ['business_name', 'industry', 'description', 'address', 'city', 'contact_phone', 'location_lat', 'location_lng', 'opening_hours_json', 'ai_instructions', 'default_language'];
 const STEP_FIELDS = {
   2: ['business_name'],
   3: ['industry'],
   4: ['description'],
-  5: ['address', 'city', 'location_lat', 'location_lng'],
+  5: ['address', 'city', 'contact_phone', 'location_lat', 'location_lng'],
   6: ['opening_hours_json'],
   11: ['ai_instructions'],
 };
@@ -34,6 +34,8 @@ router.post('/', async (req, res, next) => {
   try {
     const step = Number(req.body.step);
     const data = req.body.data || {};
+    // Accept the camelCase alias the frontend sends for the contact phone.
+    if (data.contactPhone !== undefined && data.contact_phone === undefined) data.contact_phone = data.contactPhone;
     if (!step || step < 1 || step > 14) throw new ApiError(400, 'step must be 1–14');
     if (step === 12 || step === 13 || step === 14) {
       // No data stored here — see the header comment.

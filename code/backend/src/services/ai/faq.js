@@ -10,7 +10,7 @@ const FAQ_MIN_CONFIDENCE = 0.45;
 
 async function loadKnowledgeBase(dbQuery, tenantId) {
   const [tenants, faqs, products, policies] = await Promise.all([
-    dbQuery('SELECT id, business_name, industry, description, address, city, opening_hours_json, ai_instructions, default_language FROM tenants WHERE id = ? LIMIT 1', [tenantId]),
+    dbQuery('SELECT id, business_name, industry, description, address, city, contact_phone, opening_hours_json, ai_instructions, default_language FROM tenants WHERE id = ? LIMIT 1', [tenantId]),
     dbQuery('SELECT id, question, answer, keywords, category FROM faqs WHERE tenant_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 200', [tenantId]),
     dbQuery('SELECT id, name, description, price_pkr, is_available, category FROM products WHERE tenant_id = ? ORDER BY name ASC LIMIT 200', [tenantId]),
     dbQuery('SELECT policy_type, title, body FROM policies WHERE tenant_id = ? AND is_active = 1', [tenantId]),
@@ -55,6 +55,17 @@ const ADDRESS_WORDS = ['address', 'location', 'kahan', 'kahan hai', 'kahan par',
 const DELIVERY_WORDS = ['delivery', 'deliver', 'home delivery', 'bhejte', 'pohnchate', 'ڈیلیوری'];
 const RETURN_WORDS = ['return', 'exchange', 'wapas', 'refund', 'badal', 'واپسی'];
 const CONTACT_WORDS = ['contact', 'number', 'phone', 'call', 'whatsapp number', 'rabta', 'رابطہ'];
+// Phrases that ask for the BUSINESS's own number (not the customer's).
+// Deliberately stricter than CONTACT_WORDS: "mera number 0300... hai"
+// (a customer stating their own number) must never be answered with the
+// business phone, and "order number kya hai" is about an order, not the
+// business — see isContactQuestion().
+const CONTACT_QUESTION_WORDS = ['phone number', 'contact number', 'aap ka number', 'apka number', 'aapka number', 'number kya hai', 'number dein', 'number do', 'number batao', 'number bata', 'rabta', 'رابطہ', 'whatsapp number', 'call karein', 'call karen', 'contact', 'phone no', 'mobile number', 'number share'];
+
+function isContactQuestion(norm) {
+  if (norm.includes('order')) return false;
+  return containsAny(norm, CONTACT_QUESTION_WORDS);
+}
 
 function containsAny(norm, words) {
   return words.some((w) => norm.includes(w));
@@ -142,6 +153,13 @@ function answerFromKnowledgeBase(kb, rawMessage) {
     return notFound;
   }
   if (containsAny(norm, CONTACT_WORDS)) {
+    // Business contact number — from the knowledge base only, never
+    // invented. kb.contactPhone (explicit override) wins over the tenant
+    // row's contact_phone; if neither is set, fall through to FAQ matching.
+    const phone = kb.contactPhone || (tenant && tenant.contact_phone) || null;
+    if (phone && isContactQuestion(norm)) {
+      return { found: true, confidence: 0.9, answer: `${tenant.business_name} ka contact number: ${phone}`, source: 'contact', matchedId: tenant.id, matchedQuestion: null };
+    }
     const faqHit = bestFaqMatch(norm, msgTokens, faqs);
     if (faqHit.found) return faqHit;
     return notFound;
