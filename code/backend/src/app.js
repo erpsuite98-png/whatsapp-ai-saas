@@ -12,6 +12,15 @@ const { tenantCrud } = require('./routes/_crud');
 
 const app = express();
 
+// Behind the Hostinger reverse proxy: trust exactly ONE proxy hop, so
+// req.ip (used by express-rate-limit as the per-client key) is the real
+// client IP from X-Forwarded-For. Without this, express-rate-limit logs a
+// ValidationError ("X-Forwarded-For header is set but the Express 'trust
+// proxy' setting is false") and all clients share the proxy's IP as one
+// rate-limit bucket. Use 1, not true: only the single Hostinger hop is
+// trusted, so a client cannot spoof extra forwarded entries.
+app.set('trust proxy', 1);
+
 app.disable('x-powered-by');
 app.use(helmet({ contentSecurityPolicy: false })); // API only; frontend sets its own CSP
 app.use(cors({ origin: process.env.FRONTEND_ORIGIN || 'https://aiagent.erpsuite.store', credentials: true }));
