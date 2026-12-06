@@ -31,19 +31,30 @@ router.get('/current', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// Start the 7-day trial once. Eligibility (incl. duplicate-trial check
-// by owner email) is enforced in services/billing.js.
+// Start the 7-day trial once. Eligibility (duplicate-trial refusal:
+// same email / phone / CNIC / business registration) is enforced in
+// services/billing.js.
 router.post('/trial/start', async (req, res, next) => {
   try {
-    const sub = await billing.startTrial(req.tenantId, { ownerEmail: req.user.email }, req.user.id);
+    // Pass the tenant's stored identity signals when available, so a
+    // second trial is refused on phone / CNIC / registration too. If the
+    // identity columns do not exist yet (migration 005 not applied), fall
+    // back to the email-only check rather than failing the request.
+    let signals = { ownerEmail: req.user.email };
+    try {
+      const rows = await query('SELECT contact_phone, owner_cnic, business_registration FROM tenants WHERE id = ? LIMIT 1', [req.tenantId]);
+      if (rows[0]) signals = { ownerEmail: req.user.email, contactPhone: rows[0].contact_phone || null, cnic: rows[0].owner_cnic || null, businessRegistration: rows[0].business_registration || null };
+    } catch (e) { console.warn('[subscriptions] tenant identity lookup skipped:', e.message); }
+    const sub = await billing.startTrial(req.tenantId, signals, req.user.id);
     res.status(201).json({ data: sub });
   } catch (e) {
     next(e.message && e.message.startsWith('TRIAL_NOT_ALLOWED') ? new ApiError(409, e.message) : e);
   }
 });
 
-// Payment instructions: server-computed amount + receiving details.
-// Receiving account numbers are placeholders until the user provides them.
+// Payment instructions: server-computed amount + receiving details
+// (JazzCash 03006873829 / UBL 0312319224005, account title Shawaiz Ali —
+// user decision 2026-12-06, see services/billing.js).
 router.get('/payments/instructions', async (req, res, next) => {
   try {
     const { planSlug, billingPeriod } = req.query;

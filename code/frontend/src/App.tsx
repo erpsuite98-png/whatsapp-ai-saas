@@ -6,7 +6,7 @@ import KnowledgeBase from './pages/KnowledgeBase'; import Products from './pages
 import Billing from './pages/Billing'; import Admin from './pages/Admin'; import NotFound from './pages/NotFound'
 import type { JSX } from 'react'
 function Protected({ children }: { children: JSX.Element }) { const { token } = useAuth(); return token ? children : <Navigate to="/login" replace /> }
-export default function App() { return <AuthProvider><BrowserRouter><Routes>
+export default function App() { return <AuthProvider><BrowserRouter basename={import.meta.env.BASE_URL}><Routes>
   <Route path="/" element={<Landing />} /><Route path="/login" element={<Login />} /><Route path="/register" element={<Register />} />
   <Route element={<Protected><Layout /></Protected>}>
     <Route path="/dashboard" element={<Dashboard />} /><Route path="/inbox" element={<Inbox />} /><Route path="/onboarding" element={<Onboarding />} />

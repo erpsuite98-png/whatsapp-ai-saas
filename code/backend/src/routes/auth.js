@@ -29,7 +29,9 @@ async function storeRefreshTokenBestEffort(user, refreshToken) {
 
 router.post('/register', async (req, res, next) => {
   try {
-    const { email, password, fullName, businessName, industry } = req.body;
+    const { email, password, fullName, businessName, industry, cnic, ownerCnic, businessRegistration, business_registration } = req.body;
+    const ownerCnicValue = cnic || ownerCnic || null;
+    const businessRegValue = businessRegistration || business_registration || null;
     if (!email || !password || !businessName) throw new ApiError(400, 'email, password and businessName are required');
     if (String(password).length < 8) throw new ApiError(400, 'Password must be at least 8 characters');
     const existing = await query('SELECT id FROM users WHERE email = ? LIMIT 1', [email]);
@@ -46,10 +48,18 @@ router.post('/register', async (req, res, next) => {
       "INSERT INTO users (tenant_id, email, password_hash, full_name, role) VALUES (?, ?, ?, ?, 'owner')",
       [tenantId, email, passwordHash, fullName || null]
     );
+    // Store CNIC / business registration when supplied (migration 005).
+    // Best-effort: if the columns do not exist yet, registration must not fail.
+    if (ownerCnicValue || businessRegValue) {
+      try {
+        await query('UPDATE tenants SET owner_cnic = ?, business_registration = ? WHERE id = ?', [ownerCnicValue, businessRegValue, tenantId]);
+      } catch (e) { console.warn('[auth] could not store CNIC/registration (migration 005 may not be applied yet):', e.message); }
+    }
     try {
-      // Trial eligibility (incl. duplicate-trial check by owner email) is
-      // enforced in the canonical billing service.
-      await billing.startTrial(tenantId, { ownerEmail: email, businessName }, user.insertId);
+      // Trial eligibility (incl. duplicate-trial refusal) is enforced in
+      // the canonical billing service: same email / phone / CNIC /
+      // business registration used for a trial before => hard block.
+      await billing.startTrial(tenantId, { ownerEmail: email, businessName, cnic: ownerCnicValue, businessRegistration: businessRegValue }, user.insertId);
     } catch (e) {
       // Trial start failure must not leave a half-created account.
       await query('DELETE FROM tenants WHERE id = ?', [tenantId]);

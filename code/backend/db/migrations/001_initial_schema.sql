@@ -29,8 +29,8 @@ CREATE TABLE IF NOT EXISTS plans (
   max_businesses    INT NOT NULL DEFAULT 1,
   max_whatsapp_accounts INT NOT NULL DEFAULT 1,
   max_ai_agents     INT NOT NULL DEFAULT 1,
-  ai_messages_per_month INT NULL,                   -- NULL = NOT YET CONFIGURED (do NOT present as unlimited); set per plan before launch
-  conversations_per_month INT NULL,                 -- NULL = NOT YET CONFIGURED; set per plan before launch
+  ai_messages_per_month INT NULL,                   -- APPROVED/FINAL caps 2026-12-06; NULL only if seeded before the final caps — never "unlimited"
+  conversations_per_month INT NULL,                 -- APPROVED/FINAL caps 2026-12-06
   features_json     JSON NULL,                      -- e.g. {"analytics":"basic","support":"email"}
   is_active         TINYINT(1) NOT NULL DEFAULT 1,
   created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -419,12 +419,15 @@ CREATE TABLE IF NOT EXISTS industry_templates (
 
 INSERT INTO plans (slug, name, price_pkr_monthly, trial_days, max_businesses, max_whatsapp_accounts, max_ai_agents, ai_messages_per_month, conversations_per_month, features_json)
 VALUES
-  ('trial',    'Free Trial', 0.00,    7, 1, 1, 1, NULL, NULL, '{"analytics":"basic"}'),
-  ('starter',  'Starter',    999.00,  0, 1, 1, 1, NULL, NULL, '{"analytics":"basic"}'),
-  ('growth',   'Growth',     1999.00, 0, 1, 1, 1, NULL, NULL, '{"analytics":"standard"}'),
-  ('business', 'Business',   3999.00, 0, 1, 1, 1, NULL, NULL, '{"analytics":"advanced"}')
-ON DUPLICATE KEY UPDATE name = VALUES(name), price_pkr_monthly = VALUES(price_pkr_monthly);
+  ('trial',    'Free Trial', 0.00,    7, 1, 1, 1, 100, 50, '{"analytics":"basic"}'),
+  ('starter',  'Starter',    999.00,  0, 1, 1, 1, 500, 300, '{"analytics":"basic"}'),
+  ('growth',   'Growth',     1999.00, 0, 1, 1, 1, 2000, 1000, '{"analytics":"standard"}'),
+  ('business', 'Business',   3999.00, 0, 1, 1, 1, 5000, 3000, '{"analytics":"advanced"}')
+ON DUPLICATE KEY UPDATE name = VALUES(name), price_pkr_monthly = VALUES(price_pkr_monthly), ai_messages_per_month = VALUES(ai_messages_per_month), conversations_per_month = VALUES(conversations_per_month);
 
--- NOTE: ai_messages_per_month / conversations_per_month are NULL above on purpose.
--- Exact per-plan caps are TO CHECK / to be decided by the user before launch.
--- Do NOT promise unlimited free AI or WhatsApp usage.
+-- NOTE: per-plan caps are FINAL, approved by the user 2026-12-06
+-- (files/09-pending-decisions.md §a): trial 100/50, starter 500/300,
+-- growth 2000/1000, business 5000/3000 (AI messages / conversations per month;
+-- trial caps apply to the 7-day trial period). Do NOT promise unlimited
+-- free AI or WhatsApp usage. Migration 004 applies the same caps to a DB
+-- seeded with NULL caps before this decision.

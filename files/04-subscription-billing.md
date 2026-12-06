@@ -1,6 +1,6 @@
 # 04 — Subscription & Billing
 ## WhatsApp AI Assistant SaaS — aiagent.erpsuite.store
-**Date:** 2026-12-06 | **Status:** Implemented, unit-tested (10/10 pass). No live deployment, no gateway, no real payment accounts.
+**Date:** 2026-12-06 | **Status:** Implemented, unit-tested. No live deployment, no gateway. Receiving accounts are the user's real accounts (see §4).
 
 Code: `code/backend/src/billing/` — `types.ts`, `plans.ts`, `trial.ts`,
 `subscriptionService.ts`, `payments.ts`, `usage.ts`, `admin.ts`, `routes.ts`, `index.ts`
@@ -14,15 +14,16 @@ Schema tables used: `plans`, `subscriptions`, `subscription_events`, `payments`,
 
 | Plan | Price | Trial |
 |---|---|---|
-| Free Trial | PKR 0 | 7 days, 1 business / 1 WhatsApp / 1 AI agent, limited AI & conversations |
-| Starter | PKR 999 / month | — |
-| Growth | PKR 1,999 / month | — |
-| Business | PKR 3,999 / month | — |
+| Free Trial | PKR 0 | 7 days, 1 business / 1 WhatsApp / 1 AI agent, 100 AI messages / 50 conversations (trial period) |
+| Starter | PKR 999 / month | 500 AI messages / month, 300 conversations / month |
+| Growth | PKR 1,999 / month | 2,000 AI messages / month, 1,000 conversations / month |
+| Business | PKR 3,999 / month | 5,000 AI messages / month, 3,000 conversations / month |
+
+Caps are FINAL, approved by the user 2026-12-06 (see `09-pending-decisions.md` §a).
 
 Prices are configurable from the Admin Panel (`PUT /api/admin/billing/plans/:slug`).
 A price change applies to **new** subscriptions / renewals only — it never rewrites
-an already-paid period. Period discounts are all **0** today; no discount has been
-approved. Amounts: monthly = 1×, quarterly = 3×, half-yearly = 6×, annual = 12×
+an already-paid period. Period discounts are all **0** — user decided "No discount" on 2026-12-06 (final). Amounts: monthly = 1×, quarterly = 3×, half-yearly = 6×, annual = 12×
 monthly price (e.g. Starter annual = PKR 11,988). Month-end is clamped
 (31 Jan + 1 month = 28 Feb).
 
@@ -31,13 +32,16 @@ monthly price (e.g. Starter annual = PKR 11,988). Month-end is clamped
 `startTrial()` enforces, in order:
 1. **Hard block** — this tenant's subscription already has `trial_used = 1`.
 2. **Hard block** — the owner's email already used a trial on another tenant.
-3. **Admin review** — same WhatsApp display phone or same business name used a
-   trial elsewhere: the trial is *not* auto-started; `requiresAdminReview: true`.
+3. **Hard block (DECIDED 2026-12-06: "Refuse krni h")** — the same WhatsApp /
+   business phone, the same owner CNIC (`tenants.owner_cnic`), or the same
+   business registration (`tenants.business_registration`) used a trial on
+   another tenant. Each identifier alone is enough to refuse.
+4. **Admin review only** — same business name used a trial elsewhere: the
+   trial is *not* auto-started; `requiresAdminReview: true`. A name alone
+   does not refuse a trial. Same device / IP is not checked at all.
 
-> **TODO / BLOCKED:** the exact duplicate-trial matching rules are not yet
-> decided by the user (is the same phone alone enough to refuse? Same CNIC /
-> business registration? Same device/IP?). Until decided, soft signals only
-> flag for review — do not silently tighten or loosen this rule.
+CNIC and business registration are optional fields at registration and in
+onboarding step 2 (migration 005); they are only checked when supplied.
 
 Trial expiry: status → `expired`, AI automation **pauses** (`isAutomationAllowed()`
 is the single gate the WhatsApp worker / AI engine must call). **History is
@@ -62,17 +66,17 @@ preserved** — expiry never deletes conversations, messages, customers or produ
 ## 4. Manual payments (Phase 1 — no gateway, no cards)
 
 Flow: owner picks plan + period → system shows amount + instructions →
-owner pays **outside the app** (JazzCash / EasyPaisa / bank transfer) →
+owner pays **outside the app** (JazzCash / UBL bank transfer) →
 owner submits method + transaction reference + sender name + proof →
 admin approves or rejects (with reason) in Super Admin.
 
 - **Never store card details.** Any request containing card fields
   (`card_number`, `cvv`, `expiry`, …) is rejected with
   `CARD_DETAILS_REJECTED` and nothing is stored (tested).
-- **BLOCKED — receiving details not provided:** `getPaymentInstructions()`
-  returns `TO BE PROVIDED BY THE BUSINESS OWNER — DO NOT PAY UNTIL SHOWN`
-  for JazzCash / EasyPaisa / bank account. **Do NOT invent account numbers.**
-  The user must supply the real receiving accounts before launch.
+- **Receiving details (DECIDED 2026-12-06):** `getPaymentInstructions()`
+  returns JazzCash 03006873829 and UBL bank transfer 0312319224005, both
+  account title "Shawaiz Ali" (see `09-pending-decisions.md` §b).
+  EasyPaisa is NOT offered.
 
 ## 5. Per-WhatsApp-number usage tracking
 
@@ -138,7 +142,7 @@ from the request body.
 1. **Per-plan AI / conversation caps** — `ai_messages_per_month` and
    `conversations_per_month` are NULL in the seed. The UI must not render
    NULL as "unlimited". Exact numbers needed from the user.
-2. **Manual-payment receiving details** — JazzCash / EasyPaisa / bank account
+2. **Manual-payment receiving details** — DECIDED 2026-12-06: JazzCash 03006873829 / UBL 0312319224005, account title Shawaiz Ali; EasyPaisa not offered.
    numbers and account-holder name not yet provided by the user.
 3. **Duplicate-trial matching rules** — see §2 TODO.
 4. **Meta free allowance + current pricing** — see §5 TO CHECK.

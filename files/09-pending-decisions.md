@@ -2,7 +2,7 @@
 ## WhatsApp AI Assistant SaaS — aiagent.erpsuite.store
 
 **Date:** 2026-12-06
-**Status:** OPEN — nothing in this file is decided until the user answers.
+**Status:** MOSTLY DECIDED 2026-12-06 — caps, payments, discounts, brand and the duplicate-trial rule are decided (see §a–§e). Still OPEN: Hostinger access and production Meta steps (§f).
 **Purpose:** the single list of every decision that only the user (the business
 owner) can make. Each section states the current state, then the exact
 question. No number, account, or name in this file is final unless the user
@@ -37,14 +37,13 @@ Related files: `04-subscription-billing.md` (billing rules), `02-database-schema
   they are set in the `plans` table, the check fails OPEN (allowed) with a
   warning — caps are not yet configured, so QA test BIL-04 still cannot pass
   until the numbers are approved and seeded.
-- The frontend does NOT render any cap as "unlimited" (verified 2026-12-06:
-  `code/frontend/src/pages/Billing.tsx` shows only vague feature strings —
-  "Limited AI usage", "More AI usage", "Highest AI usage" — and
-  `code/frontend/src/pages/Dashboard.tsx` shows usage counts only). Once caps
-  are approved, those feature strings should be replaced with the real
-  numbers; that is a small frontend wording change, not yet done.
+- The frontend now renders the real caps (2026-12-06):
+  `code/frontend/src/api/types.ts` shows "100 AI messages / 7 days" and
+  "50 conversations / 7 days" (Trial), "500 AI messages / month" / "300
+  conversations / month" (Starter), "2,000 / 1,000" (Growth) and
+  "5,000 / 3,000" (Business). No cap is rendered as "unlimited".
 
-### PROPOSED ONLY — needs user approval, do not treat as final
+### APPROVED / FINAL — user decision 2026-12-06 ("Plans yehi rehny do")
 
 | Plan | Price / month | AI messages / month | Conversations / month |
 |---|---|---|---|
@@ -53,87 +52,79 @@ Related files: `04-subscription-billing.md` (billing rules), `02-database-schema
 | Growth | PKR 1,999 | 2,000 | 1,000 |
 | Business | PKR 3,999 | 5,000 | 3,000 |
 
-These are a **starting proposal only**, scaled to the price tiers. The user
-may change any number, including setting different numbers per plan or
-different ratios. The trial caps apply to the 7-day trial period (not a
-full month).
-
-**Exact question for the user:** Do you approve the caps in the table above
-exactly as written, or which numbers do you want changed (state the new
-number per plan)?
-
-**What happens after approval:** the approved numbers are set in the `plans`
-table (admin endpoint or seed update) and the enforcement check — already
-written and wired (see above) — starts blocking Gemini replies over the cap
-with a human handover, and QA test BIL-04 is run.
+These numbers are **FINAL, approved by the user 2026-12-06** ("Plans yehi
+rehny do"). They are set in the seed (`files/02-database-schema.sql` and
+`code/backend/db/migrations/001_initial_schema.sql`) and in migration
+`004_plan_caps_final.sql` for a DB seeded with NULL caps before this
+decision; `PLAN_SEED` in `code/backend/src/services/billing.js` carries the
+same values, and the frontend plan features render them (see
+`code/frontend/src/api/types.ts`). The trial caps apply to the 7-day trial
+period (not a full month). Enforcement (`checkAiCap` /
+`checkConversationCap`, calendar-month window) blocks Gemini replies over
+the cap with a human handover; FAQ answers are free and unaffected.
 
 ---
 
 ## b. Manual-payment receiving details
 
-**Current state (verified 2026-12-06):** placeholders only, in code and docs.
-`getPaymentInstructions()` in `code/backend/src/services/billing.js`
-returns `TO BE PROVIDED BY THE BUSINESS OWNER — DO NOT PAY UNTIL SHOWN`
-for every method. **No account numbers have been invented, anywhere.**
-Paid subscriptions cannot be sold until real receiving details exist,
-because owners would have nowhere to pay.
+**DECIDED 2026-12-06 — final receiving details (user-supplied):**
 
-**Exact checklist — the user must supply all of the following for each
-method they want to offer:**
+| Method | Account | Account title |
+|---|---|---|
+| JazzCash | 03006873829 | Shawaiz Ali |
+| UBL bank transfer | 0312319224005 | Shawaiz Ali |
 
-| Method | Needed |
-|---|---|
-| JazzCash | Account number + account-holder name |
-| EasyPaisa | Account number + account-holder name |
-| Bank transfer | Bank name + account title + IBAN / account number |
-
-**Exact questions for the user:**
-1. Which of the three methods do you want to offer — JazzCash, EasyPaisa,
-   bank transfer, or a subset?
-2. For each method you offer, what is the account number (and IBAN, for
-   bank) and the exact account-holder / account-title name as it appears
-   on the account?
-
-**Rule:** the supplied details go into Hostinger env vars / admin
-configuration at deployment time. They must never be committed to the repo
-in a form that ends up in git history — the values in code today are
-placeholders and stay placeholders until deployment.
+- **EasyPaisa is NOT offered** — the user gave no EasyPaisa account.
+- Account-holder / account-title name is **DECIDED: "Shawaiz Ali"** for
+  both methods (user update 2026-12-06).
+- These details live in `PAYMENT_RECEIVING_DETAILS` in
+  `code/backend/src/services/billing.js` and are returned by
+  `getPaymentInstructions()` (and shown on the frontend Billing page) so
+  owners know where to pay. They are receiving accounts, not secrets, and
+  must never be put in test files — tests import the constant instead.
+  No IBAN was provided for UBL; only the account number above was given.
 
 ---
 
 ## c. Duplicate-trial rules
 
-**Current behaviour (verified in `code/backend/src/services/billing.js`,
-`checkTrialEligibility()` + `startTrial()`, and covered by local tests
-2026-12-06 — see QA plan local run):**
+**DECIDED 2026-12-06 — user: "Refuse krni h" (a second trial MUST be refused).**
 
-1. **Hard block** — this tenant's subscription already has `trial_used = 1`.
-   No second trial, ever, for that tenant.
-2. **Hard block** — the owner's email already used a trial on another
-   tenant. No second trial for that email.
-3. **Admin review only (NOT auto-blocked)** — the same WhatsApp display
-   phone or the same business name used a trial on another tenant. The trial
-   is not auto-started; it returns `requiresAdminReview: true` and a human
-   admin must review it before the trial can start.
+`checkTrialEligibility()` in `code/backend/src/services/billing.js` now
+**hard-blocks** a second trial (`allowed: false`, `requiresAdminReview:
+false`) if ANY of these matches a tenant that already used a trial:
 
-So today: same phone or same business name alone does **not** refuse a
-second trial — it only flags it for review. Same email alone **does**
-refuse it.
+1. This tenant's subscription already has `trial_used = 1`.
+2. The owner's email already used a trial on another tenant.
+3. The same WhatsApp / business phone — `whatsapp_accounts.display_phone`
+   or `tenants.contact_phone` — used a trial on another tenant
+   (`phone_trial_used`). Was admin-review only; now a hard block.
+4. The same owner CNIC — `tenants.owner_cnic` — used a trial
+   (`cnic_trial_used`). New column, migration
+   `005_duplicate_trial_identity.sql`.
+5. The same business registration / NTN —
+   `tenants.business_registration` — used a trial
+   (`registration_trial_used`). New column, migration 005.
 
-**Exact question for the user:** Is the same WhatsApp phone number alone
-enough to refuse a second trial? Is the same CNIC / business registration
-alone enough? Answer yes/no for each identifier, and say which identifiers
-(in which combination) should hard-block a second trial:
-- Same WhatsApp phone number alone → refuse? (yes / no)
-- Same CNIC number alone → refuse? (yes / no)
-- Same business registration / NTN alone → refuse? (yes / no)
-- Same business name alone → refuse? (yes / no — currently review-only)
-- Same device / IP alone → refuse? (yes / no — currently not checked at all)
+Same business NAME alone still does **not** hard-block — it only flags
+admin review (`requiresAdminReview: true`). The user did not decide that
+a name alone refuses a trial, and a name alone is not a reliable identity.
+Same device / IP is still not checked at all.
 
-**Note:** if CNIC / registration is to be checked, the registration /
-onboarding flow must collect it first — it is not collected today. Until
-the user decides, the soft signals stay review-only; the rule must not be
-silently tightened or loosened.
+**Collection:** CNIC and business registration are optional fields at
+registration (`code/frontend/src/pages/Register.tsx`,
+`POST /api/auth/register`) and in onboarding step 2
+(`code/frontend/src/pages/onboarding/steps.tsx`,
+`POST /api/onboarding` step 2). They are only checked when supplied.
+Limitation to be honest about: a CNIC / registration supplied only in
+onboarding (after the trial already started at registration) cannot
+retroactively refuse that trial — the check bites at registration and at
+any later `POST /api/billing/trial/start` attempt. `POST
+/api/billing/trial/start` now passes the tenant's stored contact phone,
+CNIC and registration as signals (best-effort if migration 005 is not
+applied yet). The CNIC / registration queries are guarded so a DB without
+migration 005 does not break trial start — apply migration 005 for full
+enforcement.
 
 ---
 
@@ -147,24 +138,25 @@ monthly 1×, quarterly 3×, half-yearly 6×, annual 12× the monthly price
 (e.g. Starter annual = PKR 11,988; Growth quarterly = PKR 5,997).
 No discount has been approved.
 
-**Exact question for the user:** Do you want any discount percentage for
-longer periods, or keep all discounts at 0? If yes, state the % for each
-period: quarterly ___%, half-yearly ___%, annual ___% (monthly stays 0%).
+**DECIDED 2026-12-06 — user: "No discount".** All period discounts stay
+**0** (final). Amounts are straight multiples: monthly 1×, quarterly 3×,
+half-yearly 6×, annual 12× the monthly price (e.g. Starter annual =
+PKR 11,988; Growth quarterly = PKR 5,997). `PERIOD_DISCOUNTS` in
+`code/backend/src/services/billing.js` is `{ monthly: 0, quarterly: 0,
+half_yearly: 0, annual: 0 }` and the frontend Billing page states
+"No discount".
 
 ---
 
 ## e. Brand name
 
-**Current state:** the working name is **"erpsuite"** and the subdomain is
-**aiagent.erpsuite.store**. That name is provisional — it was carried over
-from the user's existing ERP business (erpsuite.store) and has never been
-confirmed as the SaaS display brand. `files/03-phase0-hostinger-checklist.md`
-line 124 still lists the display name as TBD.
-
-**Exact question for the user:** Do you want to keep **"erpsuite"** as the
-SaaS display brand name (shown on the landing page, dashboard, and
-customer-facing messages), or a different name? If different, state the
-exact display name.
+**DECIDED 2026-12-06 — user: "AiSuite from Erpsuite".** Display brand is
+**AiSuite**, from Erpsuite. Applied consistently: frontend landing page,
+sidebar, welcome strings (`AiSuite`), `index.html` title, frontend README,
+project README, GOAL.md, and this file. The subdomain stays
+**aiagent.erpsuite.store** and the webhook stays
+`https://aiagent.erpsuite.store/api/whatsapp/webhook`. The Meta app name
+("erpsuite") and the erpsuite.store main site are unchanged.
 
 ---
 
@@ -239,17 +231,15 @@ text rendering a cap as "unlimited". Results:
    $0.0150/msg in Pakistan, effective 1 Oct 2026 — see
    `files/10-verification-2026-12-06.md`; Meta's own pricing page returned
    403, so this is NOT primary-verified.)
-4. **Frontend plan feature strings — vague, not wrong:** `Billing.tsx`
-   renders "Limited AI usage" (Trial), "More AI usage" / "More conversations"
-   (Growth), "Highest AI usage" (Business) from `code/frontend/src/api/types.ts`
-   lines 6–11. These are not numeric caps and do not say "unlimited", so no
-   fix is required now. Once the user approves caps (§a above), replace
-   these strings with the real numbers (e.g. "500 AI messages / month").
-   No frontend file was edited in this pass.
+4. **Frontend plan feature strings — DONE 2026-12-06:** `code/frontend/src/api/types.ts`
+   now renders the real caps (Trial "100 AI messages / 7 days", "50
+   conversations / 7 days"; Starter "500 AI messages / month", "300
+   conversations / month"; Growth "2,000 / 1,000"; Business "5,000 /
+   3,000"). No cap is rendered as "unlimited".
 5. **No other TODO / FIXME / XXX / TBD hits** in live code or docs outside
-   the items already listed in this file. The remaining `TODO` in
-   `04-subscription-billing.md` §2 is the duplicate-trial rule (§c above);
-   the brand TBD in file 03 is §e above.
+   the items already listed in this file. The `TODO` in
+   `04-subscription-billing.md` §2 (duplicate-trial rule) is now DECIDED
+   (§c above); the brand TBD in file 03 is now DECIDED (§e above).
 
 ---
 
@@ -258,4 +248,9 @@ text rendering a cap as "unlimited". Results:
 | Date | Decision | Decided by |
 |---|---|---|
 | 2026-12-06 | This file created; all items OPEN | — |
-| | | |
+| 2026-12-06 | Per-plan caps APPROVED as proposed (trial 100/50, starter 500/300, growth 2000/1000, business 5000/3000) | User |
+| 2026-12-06 | Manual payments: JazzCash 03006873829, UBL 0312319224005; EasyPaisa NOT offered | User |
+| 2026-12-06 | Account title DECIDED: "Shawaiz Ali" (both methods) | User |
+| 2026-12-06 | Period discounts: NONE, all 0 | User |
+| 2026-12-06 | Brand: "AiSuite from Erpsuite" (display AiSuite) | User |
+| 2026-12-06 | Duplicate-trial rule: REFUSE a second trial — same phone, CNIC, or business registration alone hard-blocks | User |

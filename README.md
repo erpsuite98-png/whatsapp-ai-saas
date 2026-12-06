@@ -1,10 +1,10 @@
-# WhatsApp AI Assistant — Multi-Tenant SaaS
+# AiSuite from Erpsuite — WhatsApp AI Assistant, Multi-Tenant SaaS
 
-WhatsApp AI Assistant for Pakistani businesses, at **https://aiagent.erpsuite.store**.
+**AiSuite from Erpsuite** — WhatsApp AI Assistant for Pakistani businesses, at **https://aiagent.erpsuite.store**.
 
 - **Official Meta WhatsApp Cloud API only** — no unofficial automation, no Twilio.
 - **AI:** Google Gemini Free Tier + custom MySQL-backed FAQ engine. Urdu / Roman Urdu / English.
-- **Business model:** 7-day free trial, then Starter PKR 999/month, Growth PKR 1,999/month, Business PKR 3,999/month (configurable from the Admin Panel). Manual payment verification first; card details are never stored.
+- **Business model:** 7-day free trial, then Starter PKR 999/month, Growth PKR 1,999/month, Business PKR 3,999/month (configurable from the Admin Panel). Per-plan caps (FINAL 2026-12-06): Trial 100 AI msgs / 50 conversations; Starter 500 / 300; Growth 2,000 / 1,000; Business 5,000 / 3,000 per month. No period discounts. Manual payment verification first (JazzCash 03006873829 / UBL 0312319224005, account title Shawaiz Ali); card details are never stored.
 - **Hosting:** Hostinger Business hosting, Hostinger MySQL. Zero extra infrastructure budget. Webhook + database-backed queue + Cron Jobs; no Docker, Redis, persistent workers or inbound WebSockets assumed.
 - **Stack:** React + TypeScript frontend, Node.js + Express backend (CommonJS, no build step), MySQL.
 

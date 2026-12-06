@@ -9,28 +9,45 @@
 //  - Trial: 7 days, PKR 0, once per business. Duplicate trials blocked.
 //  - Starter PKR 999, Growth PKR 1,999, Business PKR 3,999 per month.
 //    Periods: monthly 1x, quarterly 3x, half-yearly 6x, annual 12x.
-//    Period discounts are 0 — none approved. Do NOT invent one.
+//    Period discounts are 0 — user decided NONE on 2026-12-06 (final).
+//    Monthly 1x, quarterly 3x, half-yearly 6x, annual 12x, no discount.
 //  - Amounts are ALWAYS computed server-side from the DB plan row.
 //    A client-supplied amount is never trusted (see payments below).
 //  - Trial/paid expiry pauses AI automation; history is NEVER deleted.
 //  - Paid activation happens ONLY via admin approval of a manual payment.
 //  - Never store card details. Any request containing card fields is rejected.
-//  - Per-plan AI/conversation caps are NULL in the seed (not yet decided);
-//    NULL must never be rendered as "unlimited".
+//  - Per-plan AI/conversation caps are FINAL, approved 2026-12-06:
+//    trial 100/50, starter 500/300, growth 2000/1000, business 5000/3000
+//    (AI msgs / conversations per month; trial = 7-day period). See PLAN_SEED
+//    and files/09-pending-decisions.md §a. NULL in a plan row only means a
+//    DB seeded before the final caps (migration 004 fixes it); NULL must
+//    never be rendered as "unlimited".
 const db = require('../db/pool');
 const { withTransaction } = require('../db/transaction');
 
 const TRIAL_DAYS = 7;
 const PLAN_SEED = [
-  { slug: 'trial', name: 'Free Trial', price_pkr_monthly: 0, trial_days: 7 },
-  { slug: 'starter', name: 'Starter', price_pkr_monthly: 999, trial_days: 0 },
-  { slug: 'growth', name: 'Growth', price_pkr_monthly: 1999, trial_days: 0 },
-  { slug: 'business', name: 'Business', price_pkr_monthly: 3999, trial_days: 0 },
+  // FINAL caps approved by the user 2026-12-06 (files/09-pending-decisions.md §a).
+  { slug: 'trial', name: 'Free Trial', price_pkr_monthly: 0, trial_days: 7, ai_messages_per_month: 100, conversations_per_month: 50 },
+  { slug: 'starter', name: 'Starter', price_pkr_monthly: 999, trial_days: 0, ai_messages_per_month: 500, conversations_per_month: 300 },
+  { slug: 'growth', name: 'Growth', price_pkr_monthly: 1999, trial_days: 0, ai_messages_per_month: 2000, conversations_per_month: 1000 },
+  { slug: 'business', name: 'Business', price_pkr_monthly: 3999, trial_days: 0, ai_messages_per_month: 5000, conversations_per_month: 3000 },
 ];
 const DURATION_MONTHS = { monthly: 1, quarterly: 3, half_yearly: 6, annual: 12 };
 const PERIOD_DISCOUNTS = { monthly: 0, quarterly: 0, half_yearly: 0, annual: 0 };
 const VALID_PERIODS = Object.keys(DURATION_MONTHS);
-const PAYMENT_METHODS = ['jazzcash', 'easypaisa', 'bank_transfer', 'other'];
+// Offered manual-payment methods — user decision 2026-12-06: JazzCash and
+// UBL bank transfer ONLY. EasyPaisa is NOT offered (no account given).
+const PAYMENT_METHODS = ['jazzcash', 'bank_transfer'];
+// Receiving details — user decision 2026-12-06 (files/09-pending-decisions.md §b).
+// These are the accounts customers are meant to pay into, so they are shown
+// to owners via getPaymentInstructions() (admin-configurable at deploy).
+// They are NOT secrets and must NOT be put in test files — tests import
+// this constant instead of repeating the numbers.
+const PAYMENT_RECEIVING_DETAILS = {
+  jazzcash: { method: 'jazzcash', label: 'JazzCash', account: '03006873829', account_holder: 'Shawaiz Ali' },
+  bank_transfer: { method: 'bank_transfer', label: 'UBL Bank Transfer', bank_name: 'UBL', account: '0312319224005', account_holder: 'Shawaiz Ali' },
+};
 const FORBIDDEN_CARD_FIELDS = [
   'card_number', 'cardnumber', 'card_no', 'cvv', 'cvc', 'expiry', 'exp_month',
   'exp_year', 'card_holder', 'cardholder', 'cardnumber',
@@ -130,7 +147,27 @@ async function writeAudit(dbQuery, entry) {
 // on another tenant. Soft signals (same WhatsApp phone / business name
 // elsewhere) only flag admin review — they do NOT auto-block, because the
 // exact duplicate-trial matching rules are still an open user decision.
+// --- Trial eligibility ------------------------------------------------------
+// DECIDED by the user 2026-12-06 (files/09-pending-decisions.md §c): a second
+// trial MUST be refused. Hard block (allowed: false, requiresAdminReview:
+// false) if ANY of these matches a tenant that already used a trial:
+//   1. this tenant's subscription already has trial_used = 1
+//   2. the owner's email already used a trial on another tenant
+//   3. the same WhatsApp phone (whatsapp_accounts.display_phone OR
+//      tenants.contact_phone) used a trial on another tenant
+//   4. the same owner CNIC (tenants.owner_cnic, migration 005) used a trial
+//   5. the same business registration (tenants.business_registration,
+//      migration 005) used a trial
+// Same business NAME alone does NOT hard-block — it only flags admin review
+// (a name alone is not a reliable identity). CNIC / registration are only
+// checked when supplied: they are optional at registration / onboarding
+// step 2, and the queries below are guarded so a DB without migration 005
+// applied does not break trial start (the check is then skipped with a
+// warning — apply migration 005 for full enforcement).
 async function checkTrialEligibility(dbQuery, tenantId, signals = {}) {
+  const cnic = signals.cnic || signals.ownerCnic || null;
+  const businessRegistration = signals.businessRegistration || signals.business_registration || null;
+  const contactPhone = signals.contactPhone || null;
   const own = await dbQuery(
     'SELECT trial_used FROM subscriptions WHERE tenant_id = ? ORDER BY id DESC LIMIT 1',
     [tenantId]
@@ -147,23 +184,54 @@ async function checkTrialEligibility(dbQuery, tenantId, signals = {}) {
       return { allowed: false, reason: 'email_trial_used', message: 'This email address has already used a free trial for another business.', requiresAdminReview: false, matchedSignals: ['owner_email'] };
     }
   }
-  const matched = [];
-  if (signals.displayPhone) {
-    const byPhone = await dbQuery(
+  // Same WhatsApp / business phone — hard block (was admin-review only).
+  const phones = [signals.displayPhone, contactPhone].filter(Boolean);
+  for (const phone of phones) {
+    const byWaPhone = await dbQuery(
       'SELECT DISTINCT w.tenant_id FROM whatsapp_accounts w JOIN subscriptions s ON s.tenant_id = w.tenant_id WHERE s.trial_used = 1 AND w.display_phone = ? AND w.tenant_id <> ?',
-      [signals.displayPhone, tenantId]
+      [phone, tenantId]
     );
-    if (byPhone.length > 0) matched.push('whatsapp_phone');
+    if (byWaPhone.length > 0) {
+      return { allowed: false, reason: 'phone_trial_used', message: 'This phone number has already been used for a free trial.', requiresAdminReview: false, matchedSignals: ['whatsapp_phone'] };
+    }
+    const byContactPhone = await dbQuery(
+      'SELECT DISTINCT t.id AS tenant_id FROM tenants t JOIN subscriptions s ON s.tenant_id = t.id WHERE s.trial_used = 1 AND t.contact_phone = ? AND t.id <> ?',
+      [phone, tenantId]
+    ).catch((e) => { console.warn('[billing] contact-phone trial check skipped (migration 003 may not be applied):', e.message); return []; });
+    if (byContactPhone.length > 0) {
+      return { allowed: false, reason: 'phone_trial_used', message: 'This phone number has already been used for a free trial.', requiresAdminReview: false, matchedSignals: ['whatsapp_phone'] };
+    }
   }
+  // Same CNIC — hard block, when supplied.
+  if (cnic) {
+    const byCnic = await dbQuery(
+      'SELECT DISTINCT t.id AS tenant_id FROM tenants t JOIN subscriptions s ON s.tenant_id = t.id WHERE s.trial_used = 1 AND t.owner_cnic = ? AND t.id <> ?',
+      [cnic, tenantId]
+    ).catch((e) => { console.warn('[billing] CNIC trial check skipped (migration 005 may not be applied):', e.message); return []; });
+    if (byCnic.length > 0) {
+      return { allowed: false, reason: 'cnic_trial_used', message: 'This CNIC has already been used for a free trial.', requiresAdminReview: false, matchedSignals: ['owner_cnic'] };
+    }
+  }
+  // Same business registration — hard block, when supplied.
+  if (businessRegistration) {
+    const byReg = await dbQuery(
+      'SELECT DISTINCT t.id AS tenant_id FROM tenants t JOIN subscriptions s ON s.tenant_id = t.id WHERE s.trial_used = 1 AND t.business_registration = ? AND t.id <> ?',
+      [businessRegistration, tenantId]
+    ).catch((e) => { console.warn('[billing] business-registration trial check skipped (migration 005 may not be applied):', e.message); return []; });
+    if (byReg.length > 0) {
+      return { allowed: false, reason: 'registration_trial_used', message: 'This business registration has already been used for a free trial.', requiresAdminReview: false, matchedSignals: ['business_registration'] };
+    }
+  }
+  // Same business NAME alone: admin review only (not a hard block — the
+  // user did not decide that a name alone refuses a trial).
   if (signals.businessName) {
     const byName = await dbQuery(
       'SELECT DISTINCT t.id AS tenant_id FROM tenants t JOIN subscriptions s ON s.tenant_id = t.id WHERE s.trial_used = 1 AND t.business_name = ? AND t.id <> ?',
       [signals.businessName, tenantId]
     );
-    if (byName.length > 0) matched.push('business_name');
-  }
-  if (matched.length > 0) {
-    return { allowed: false, reason: 'needs_admin_review', message: 'This looks like a business that may already have used a trial. An admin will review it before the trial can start.', requiresAdminReview: true, matchedSignals: matched };
+    if (byName.length > 0) {
+      return { allowed: false, reason: 'needs_admin_review', message: 'This looks like a business that may already have used a trial. An admin will review it before the trial can start.', requiresAdminReview: true, matchedSignals: ['business_name'] };
+    }
   }
   return { allowed: true, reason: 'ok', message: 'Trial can start.', requiresAdminReview: false, matchedSignals: [] };
 }
@@ -268,18 +336,22 @@ async function expireDueSubscriptions() {
 }
 
 // --- Manual payments --------------------------------------------------------
-// Receiving details are PLACEHOLDERS — the user has not provided JazzCash /
-// EasyPaisa / bank account numbers. Do NOT invent them.
+// Receiving details — FINAL, user decision 2026-12-06 (§b). Offered methods:
+// JazzCash 03006873829 and UBL bank transfer 0312319224005, both account
+// title "Shawaiz Ali". EasyPaisa is NOT offered. Account-holder name is
+// DECIDED (no longer pending). These accounts are what customers pay into,
+// so they are returned here for owners to see — they are not secrets.
 function getPaymentInstructions(plan, period) {
   const amount = calculatePeriodAmount(plan, period);
-  const mk = (method, label) => ({
-    method, label,
-    account: 'TO BE PROVIDED BY THE BUSINESS OWNER — DO NOT PAY UNTIL SHOWN',
-    account_holder: 'TO BE PROVIDED',
+  const mk = (details) => ({
+    method: details.method, label: details.label,
+    bank_name: details.bank_name || null,
+    account: details.account,
+    account_holder: details.account_holder,
     amount_pkr: amount, plan: plan.slug, billing_period: period,
     note: 'Pay the exact amount, then submit the transaction reference here for admin approval.',
   });
-  return [mk('jazzcash', 'JazzCash'), mk('easypaisa', 'EasyPaisa'), mk('bank_transfer', 'Bank Transfer')];
+  return [mk(PAYMENT_RECEIVING_DETAILS.jazzcash), mk(PAYMENT_RECEIVING_DETAILS.bank_transfer)];
 }
 
 function assertNoCardDetails(rawBody) {
@@ -287,7 +359,7 @@ function assertNoCardDetails(rawBody) {
   const keys = Object.keys(rawBody).map((k) => String(k).toLowerCase());
   const hit = keys.find((k) => FORBIDDEN_CARD_FIELDS.includes(k));
   if (hit) {
-    throw new Error('CARD_DETAILS_REJECTED: card details are never collected or stored. Pay by JazzCash / EasyPaisa / bank transfer and submit only the transaction reference.');
+    throw new Error('CARD_DETAILS_REJECTED: card details are never collected or stored. Pay by JazzCash / UBL bank transfer and submit only the transaction reference.');
   }
 }
 
@@ -365,10 +437,11 @@ async function rejectPayment(paymentId, adminUserId, reason) {
 }
 
 // --- AI / conversation caps -------------------------------------------------
-// Plan caps (ai_messages_per_month, conversations_per_month) are NULL in
-// the seed: NULL means "not yet configured", NEVER "unlimited". Until the
-// caps are decided and seeded, the check fails OPEN (allowed) and logs a
-// warning — the UI must still never render NULL as "unlimited".
+// Plan caps are FINAL, approved by the user 2026-12-06 (trial 100/50,
+// starter 500/300, growth 2000/1000, business 5000/3000; see PLAN_SEED and
+// migration 004). A NULL cap in a plan row only means the DB was seeded
+// before the final caps — the check then fails OPEN (allowed) and logs a
+// warning. NULL must never be rendered as "unlimited".
 // Window: CALENDAR MONTH, matching the per-month plan columns. ai_usage is
 // summed over usage_date >= 1st of the current month; conversations are
 // counted by created_at >= 1st of the current month.
@@ -454,7 +527,7 @@ async function getBillingTransparency(tenantId) {
 }
 
 module.exports = {
-  TRIAL_DAYS, PLAN_SEED, DURATION_MONTHS, PERIOD_DISCOUNTS, VALID_PERIODS, PAYMENT_METHODS,
+  TRIAL_DAYS, PLAN_SEED, DURATION_MONTHS, PERIOD_DISCOUNTS, VALID_PERIODS, PAYMENT_METHODS, PAYMENT_RECEIVING_DETAILS,
   calculatePeriodAmount, addBillingPeriod, trialEndsAt,
   getPlanBySlug, getPlanById, getCurrentSubscription, getActiveSubscription,
   isAutomationAllowed, isSubscriptionActive, subscriptionStatusForOwner,

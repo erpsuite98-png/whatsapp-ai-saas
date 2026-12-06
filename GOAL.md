@@ -1,6 +1,6 @@
 # Goal — WhatsApp AI Assistant Multi-Tenant SaaS
 
-**Product:** WhatsApp AI Assistant for Pakistani businesses
+**Product:** AiSuite from Erpsuite — WhatsApp AI Assistant for Pakistani businesses (display brand **AiSuite**, from Erpsuite)
 **Subdomain:** https://aiagent.erpsuite.store (SaaS lives here only)
 **Main site:** https://erpsuite.store — DO NOT TOUCH
 
@@ -16,6 +16,13 @@
   Business PKR 3,999/month — configurable from Admin Panel.
   Monthly / 3-month / 6-month / annual. Manual payment verification first.
   Never store card details.
+- Per-plan caps (FINAL, user-approved 2026-12-06): Trial 100 AI msgs / 50
+  conversations (7 days); Starter 500 / 300; Growth 2,000 / 1,000; Business
+  5,000 / 3,000 per month. Period discounts: NONE (all 0).
+- Manual payments: JazzCash 03006873829 and UBL bank transfer 0312319224005,
+  account title Shawaiz Ali. EasyPaisa NOT offered.
+- Duplicate-trial rule (DECIDED 2026-12-06): a second trial MUST be refused —
+  same phone, CNIC, or business registration alone hard-blocks a trial.
 - Target: Pakistani non-technical shop owners. 14-step onboarding wizard.
 - Architecture: multi-tenant, strict tenant isolation. Webhook + database-backed queue
   + Hostinger Cron Jobs. Do NOT assume Docker, Redis, persistent workers or inbound WebSockets.
@@ -40,8 +47,16 @@
   (`files/09-pending-decisions.md`), QA plan marked (25/91 PASS local,
   66 still need live Hostinger/Meta or manual checks),
   external verification (`files/10-verification-2026-12-06.md`).
-  Still blocked on the USER: cap numbers, payment receiving details,
-  duplicate-trial rule, period discounts, brand name — see files/09.
+  Final decisions applied 2026-12-06 (caps, payments incl. account title,
+  no discounts, brand AiSuite, duplicate-trial refusal) — see files/09 and
+  the 2026-12-06 status entry below.
+- 2026-12-06: final user decisions applied and pushed to GitHub: caps set in
+  the seed (migration 004), payment receiving details in billing.js
+  (JazzCash / UBL, title Shawaiz Ali), discounts confirmed 0, brand AiSuite
+  from Erpsuite (frontend + docs), duplicate-trial refusal hard-blocked on
+  phone / CNIC / business registration (migration 005 + billing.js).
+  Still blocked on the USER: Hostinger access, production Meta steps,
+  live WhatsApp test — see files/09.
 - Phase 0 files:
   - `files/01-architecture-and-phase0-plan.md`
   - `files/02-database-schema.sql`

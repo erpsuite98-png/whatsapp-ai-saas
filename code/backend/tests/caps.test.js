@@ -1,15 +1,17 @@
 // Cap enforcement tests — AI cap (billing.js), conversation cap, and the
 // router's cap-exceeded path (step 4b).
 // Run: node --test tests/   (from code/backend)
-// No live MySQL, no network. Caps are NOT invented here: the fake plan
-// rows carry explicit cap values, and NULL means "not yet configured".
+// No live MySQL, no network. Caps are the FINAL approved values
+// (2026-12-06: trial 100/50, starter 500/300, growth 2000/1000,
+// business 5000/3000): the fake plan rows carry explicit cap values,
+// and NULL in a row only means a DB seeded before the final caps.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
 process.env.NODE_ENV = 'test';
 process.env.GEMINI_API_KEY = 'DUMMY_KEY_FOR_TEST_ONLY';
 
-const { checkAiCap, checkConversationCap } = require('../src/services/billing');
+const { checkAiCap, checkConversationCap, PLAN_SEED } = require('../src/services/billing');
 const { routeMessage, FALLBACK_MESSAGES } = require('../src/services/ai/router');
 const { answerFromKnowledgeBase } = require('../src/services/ai/faq');
 
@@ -203,4 +205,12 @@ test('faq: kb.contactPhone override is used when the tenant row has none', () =>
   const r = answerFromKnowledgeBase(k, 'aap ka number kya hai?');
   assert.equal(r.found, true);
   assert.match(r.answer, /03111111111/);
+});
+
+test('caps: PLAN_SEED carries the FINAL approved caps per plan', () => {
+  const bySlug = Object.fromEntries(PLAN_SEED.map((pl) => [pl.slug, pl]));
+  assert.deepEqual([bySlug.trial.ai_messages_per_month, bySlug.trial.conversations_per_month], [100, 50]);
+  assert.deepEqual([bySlug.starter.ai_messages_per_month, bySlug.starter.conversations_per_month], [500, 300]);
+  assert.deepEqual([bySlug.growth.ai_messages_per_month, bySlug.growth.conversations_per_month], [2000, 1000]);
+  assert.deepEqual([bySlug.business.ai_messages_per_month, bySlug.business.conversations_per_month], [5000, 3000]);
 });

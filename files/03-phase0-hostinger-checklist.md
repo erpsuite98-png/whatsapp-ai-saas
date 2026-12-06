@@ -115,13 +115,12 @@ These will need to be created from scratch. Blocked until then:
 - [ ] Record free-tier quota / rate limits; set per-tenant caps in the code
 - [ ] Confirm data policy; record the privacy disclosure wording for onboarding
 
-### User decisions still needed before launch
+### User decisions — DECIDED 2026-12-06 (see files/09-pending-decisions.md)
 
-- [ ] Exact per-plan AI-message and conversation caps (trial / Starter / Growth / Business)
-- [ ] Payment receiving details for manual verification (JazzCash / EasyPaisa / bank)
-      — exact account numbers to be provided by the user; do NOT invent them
-- [ ] Duplicate-trial matching rules (phone / business / email)
-- [ ] Brand name for the SaaS (subdomain is aiagent.erpsuite.store; display name TBD)
+- [x] Exact per-plan AI-message and conversation caps: Trial 100/50, Starter 500/300, Growth 2,000/1,000, Business 5,000/3,000
+- [x] Payment receiving details: JazzCash 03006873829 / UBL 0312319224005, account title Shawaiz Ali; EasyPaisa NOT offered; no period discounts
+- [x] Duplicate-trial rule: REFUSE a second trial — same phone, CNIC, or business registration alone hard-blocks
+- [x] Brand name: AiSuite from Erpsuite (display brand AiSuite); subdomain aiagent.erpsuite.store unchanged
 
 ---
 

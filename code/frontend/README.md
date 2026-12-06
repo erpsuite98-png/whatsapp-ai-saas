@@ -1,6 +1,15 @@
-# AiAgent Frontend — WhatsApp AI Assistant SaaS
+# AiSuite Frontend — WhatsApp AI Assistant SaaS (from Erpsuite)
 
 React + TypeScript + Vite SPA for `https://aiagent.erpsuite.store`.
+
+## Live web version (GitHub Pages)
+```bash
+GITHUB_PAGES=1 npm run build   # base '/whatsapp-ai-saas/', dist/ -> gh-pages branch
+```
+Live at https://erpsuite98-png.github.io/whatsapp-ai-saas/ — static frontend
+only; the backend at aiagent.erpsuite.store is not live yet, so login /
+register / inbox need the backend before they work. SPA fallback:
+`dist/404.html` is a copy of `dist/index.html`.
 Do NOT touch `erpsuite.store` (main site).
 
 ## Stack

@@ -108,6 +108,6 @@ All are placeholders in this skeleton — never commit a real `.env`.
 - No frontend yet; no onboarding wizard UI.
 - Refresh tokens are JWT-signed (no DB revocation table yet — see schema note).
 - Per-plan AI/conversation caps are NULL in the seed data — to be decided before launch.
-- Manual payment receiving details (JazzCash/EasyPaisa/bank) are not invented —
+- Manual payment receiving details: JazzCash 03006873829 / UBL 0312319224005, account title Shawaiz Ali (user decision 2026-12-06; EasyPaisa not offered) —
   they must be provided by the user.
 - No tests yet; QA (incl. cross-tenant tests) is a later phase.

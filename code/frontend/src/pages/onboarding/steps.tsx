@@ -1,7 +1,7 @@
 export interface StepDef { id: number; title: string; hint: string; fields: { key: string; label: string; type: 'text'|'textarea'|'select'|'time'|'tel'; options?: string[]; placeholder?: string }[] }
 export const STEPS: StepDef[] = [
   { id:1, title:'Create Account', hint:'Account already created at signup — confirm your details.', fields:[{key:'ownerName',label:'Owner name',type:'text'},{key:'ownerEmail',label:'Email',type:'text'}] },
-  { id:2, title:'Business Name', hint:'Dukaan / business ka naam.', fields:[{key:'businessName',label:'Business name',type:'text',placeholder:'e.g. Ahmed Super Store'}] },
+  { id:2, title:'Business Name', hint:'Dukaan / business ka naam.', fields:[{key:'businessName',label:'Business name',type:'text',placeholder:'e.g. Ahmed Super Store'},{key:'ownerCnic',label:'Owner CNIC (optional)',type:'text',placeholder:'35202-1234567-1'},{key:'businessRegistration',label:'Business registration / NTN (optional)',type:'text',placeholder:'Registration number'}] },
   { id:3, title:'Business Industry', hint:'Kis type ki dukaan hai?', fields:[{key:'industry',label:'Industry',type:'select',options:['Super Store / Grocery','Mobile Shop','Restaurant / Cafe','Clothing','Pharmacy','Electronics','Services','Other']}] },
   { id:4, title:'Business Description', hint:'2-3 lines mein business kya karta hai.', fields:[{key:'description',label:'Description',type:'textarea',placeholder:'We sell groceries, fresh items and home delivery...'}] },
   { id:5, title:'Business Address & Location', hint:'Address aur city.', fields:[{key:'address',label:'Address',type:'text'},{key:'city',label:'City',type:'text',placeholder:'Lahore'},{key:'phone',label:'Business phone',type:'tel'}] },
