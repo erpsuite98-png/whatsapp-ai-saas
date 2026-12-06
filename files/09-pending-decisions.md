@@ -18,25 +18,23 @@ Related files: `04-subscription-billing.md` (billing rules), `02-database-schema
 
 ## a. Per-plan AI / conversation caps
 
-**Current state (verified 2026-12-06):**
-- `ai_messages_per_month` and `conversations_per_month` are **NULL for all
-  four plans** in the seed (`files/02-database-schema.sql` lines 420–428,
-  `code/backend/db/migrations/001_initial_schema.sql`).
-- **NULL means NOT CONFIGURED — never "unlimited".** The schema comment on
-  lines 32–33 of `files/02-database-schema.sql` was corrected 2026-12-06
-  (was "NULL = unlimited"; now "NOT YET CONFIGURED"). The migration file
-  already says the correct thing ("NOT YET CONFIGURED").
+**Current state (updated 2026-12-06 — caps are now FINAL, see below):**
+- `ai_messages_per_month` and `conversations_per_month` were **NULL for all
+  four plans** in the seed until 2026-12-06; they are now set to the final
+  approved values (`files/02-database-schema.sql`,
+  `code/backend/db/migrations/001_initial_schema.sql`, migration 004).
+- **NULL means NOT CONFIGURED — never "unlimited".** A NULL cap in a plan
+  row now only means a DB seeded before the final caps (migration 004
+  fixes it).
 - The backend reads the cap columns (`getPlanBySlug()` in
   `code/backend/src/services/billing.js`) and the admin route
-  (`code/backend/src/routes/admin.js`) can update them. **Enforcement now
-  exists (added 2026-12-06):** `checkAiCap()` and `checkConversationCap()`
-  in `billing.js` (calendar-month window, matching the per-month columns),
-  wired into the AI router (step 4b, Gemini only — FAQ answers are free and
-  unaffected) via `code/backend/src/services/queueWorker.js`, with tests in
-  `code/backend/tests/caps.test.js`. Until the user approves cap numbers and
-  they are set in the `plans` table, the check fails OPEN (allowed) with a
-  warning — caps are not yet configured, so QA test BIL-04 still cannot pass
-  until the numbers are approved and seeded.
+  (`code/backend/src/routes/admin.js`) can update them. **Enforcement
+  exists:** `checkAiCap()` and `checkConversationCap()` in `billing.js`
+  (calendar-month window, matching the per-month columns), wired into the
+  AI router (step 4b, Gemini only — FAQ answers are free and unaffected)
+  via `code/backend/src/services/queueWorker.js`, with tests in
+  `code/backend/tests/caps.test.js`. With the final caps seeded, the check
+  enforces them (blocks Gemini replies over the cap with a human handover).
 - The frontend now renders the real caps (2026-12-06):
   `code/frontend/src/api/types.ts` shows "100 AI messages / 7 days" and
   "50 conversations / 7 days" (Trial), "500 AI messages / month" / "300
