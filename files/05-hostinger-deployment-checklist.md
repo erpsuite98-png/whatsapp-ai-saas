@@ -52,11 +52,14 @@ contains **placeholders only** — e.g. `DB_PASSWORD=CHANGE_ME`.
 | `DB_HOST` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | Hostinger MySQL | Least-privilege user (file 06 §5); password from hPanel, never in chat |
 | `JWT_SECRET` | JWT signing | ≥32 random chars; rotate only with a planned re-login |
 | `ENCRYPTION_KEY` | AES-256-GCM token encryption | Exactly 32 bytes, base64 or hex (see `encryption.ts`) |
-| `META_APP_ID` | Meta App | From the Meta App dashboard — BLOCKED, no App yet |
+| `META_APP_ID` / `WHATSAPP_APP_ID` | Meta App | `1419527270258251` (App "erpsuite", Development mode, verified 2026-12-06) |
+| `WHATSAPP_WABA_ID` | Test WABA | `1125014660368469` (verified 2026-12-06) |
+| `WHATSAPP_PHONE_NUMBER_ID` | Test phone number | `1530930656766890` — test number +1 (555) 194-5793 |
+| `WHATSAPP_ACCESS_TOKEN` | Temporary Meta token | Copy from Meta App dashboard into env only — temporary, never commit; business email confirmation to erpsuite98@gmail.com still pending |
 | `META_APP_SECRET` | Webhook HMAC | Env only; never log, never store in the DB |
 | `META_VERIFY_TOKEN` | Webhook GET verification | Random string; must match the value in the Meta App |
-| `META_GRAPH_VERSION` | e.g. `v21.0` | Confirm against current Meta docs at build time; do not hard-code a stale version |
-| `GEMINI_API_KEY` | Gemini Free Tier | Env only; **NOT CREATED YET**; model name is chosen at build time, not hard-coded |
+| `META_GRAPH_API_VERSION` / `WHATSAPP_GRAPH_API_VERSION` | `v27.0` | Latest in Meta's changelog (4 Nov 2026); v21.0 removed 21 Jan 2027 — re-confirm at deploy |
+| `GEMINI_API_KEY` | Gemini Free Tier | Env only; key created 2026-12-06 (erpsuite project, Free tier, Enabled) — copy from AI Studio, never in code |
 | `APP_BASE_URL` | `https://aiagent.erpsuite.store` | Used for webhook URLs and links in messages |
 
 After setting env vars, verify with a smoke endpoint that returns only

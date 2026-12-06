@@ -1,8 +1,8 @@
 // Meta WhatsApp Cloud API client — canonical send path.
 // Sends only via the official Graph API. Per-tenant token is decrypted
 // from whatsapp_accounts.access_token_enc. Graph API version comes from
-// env (META_GRAPH_API_VERSION) — check it against current Meta docs at
-// deploy time; do not hard-code an outdated version here.
+// env (META_GRAPH_API_VERSION, default v27.0 — latest in Meta's changelog,
+// released 4 Nov 2026; v21.0 is removed 21 Jan 2027, re-confirm at deploy).
 //
 // Ported from archived src/whatsapp/client.js: MetaApiError with
 // retryable = 429/5xx only, sendText / sendTemplate, sendWithRetry with

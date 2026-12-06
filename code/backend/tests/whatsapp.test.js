@@ -105,10 +105,16 @@ test('tokenMonitor: expiry states at 30/7/1 day boundaries', () => {
   assert.equal(expiryState(null).state, 'unknown');
 });
 
-test('embeddedSignup: NOT implemented, no App ID invented', () => {
+test('embeddedSignup: NOT implemented, test number claimed, App ID is the verified test App', () => {
   assert.equal(EMBEDDED_SIGNUP_STATUS.implemented, false);
-  assert.equal(EMBEDDED_SIGNUP_STATUS.appId, null);
+  assert.equal(EMBEDDED_SIGNUP_STATUS.appId, '1419527270258251');
+  assert.equal(EMBEDDED_SIGNUP_STATUS.wabaId, '1125014660368469');
+  assert.equal(EMBEDDED_SIGNUP_STATUS.phoneNumberId, '1530930656766890');
+  assert.equal(EMBEDDED_SIGNUP_STATUS.testPhoneNumber, '+1 (555) 194-5793');
+  assert.equal(EMBEDDED_SIGNUP_STATUS.testNumberClaimed, true);
+  assert.equal(EMBEDDED_SIGNUP_STATUS.businessEmailConfirmationPending, true);
   assert.ok(EMBEDDED_SIGNUP_STATUS.blockedOn.length >= 4);
+  assert.ok(EMBEDDED_SIGNUP_STATUS.blockedOn.includes('Business Verification'));
 });
 
 test('webhook route is the ONLY webhook route: archived router is not mounted', () => {

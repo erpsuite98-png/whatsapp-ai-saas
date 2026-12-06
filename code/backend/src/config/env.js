@@ -57,11 +57,27 @@ module.exports = {
   },
   tokenEncryptionKey: required('TOKEN_ENCRYPTION_KEY'),
   meta: {
-    appId: envAlias('WHATSAPP_APP_ID', 'META_APP_ID'),
+    // Verified Meta test IDs, 2026-12-06 (test identifiers, NOT secrets —
+    // safe to keep as defaults; override via env for a production WABA).
+    // App "erpsuite", Development mode; business portfolio "Erpsuite"
+    // (business ID 1164845869271348); test WABA / test number claimed.
+    // The access token is NEVER defaulted here — it is a temporary token
+    // generated in the Meta App dashboard and must be set via env only.
+    appId: envAlias('WHATSAPP_APP_ID', 'META_APP_ID') || '1419527270258251',
     appSecret: envAlias('WHATSAPP_APP_SECRET', 'META_APP_SECRET'),
-    graphApiVersion: envAlias('WHATSAPP_GRAPH_API_VERSION', 'META_GRAPH_API_VERSION') || 'v21.0',
+    // Graph API v27.0 is the latest version in Meta's changelog, released
+    // 4 Nov 2026 (checked 2026-12-06 via secondary reports of the Meta
+    // changelog; Meta's own changelog page returned 403 to a direct fetch,
+    // so re-confirm at deploy time). v21.0 is removed 21 Jan 2027, so the
+    // old v21.0 default must NOT be used. No WhatsApp changes in v27.0.
+    graphApiVersion: envAlias('WHATSAPP_GRAPH_API_VERSION', 'META_GRAPH_API_VERSION') || 'v27.0',
     verifyToken: envAlias('WHATSAPP_VERIFY_TOKEN', 'META_VERIFY_TOKEN'),
     testAccessToken: envAlias('WHATSAPP_ACCESS_TOKEN', 'META_TEST_ACCESS_TOKEN'),
+    wabaId: envAlias('WHATSAPP_WABA_ID', 'META_WABA_ID') || '1125014660368469',
+    phoneNumberId: envAlias('WHATSAPP_PHONE_NUMBER_ID', 'META_PHONE_NUMBER_ID') || '1530930656766890',
+    testPhoneNumber: process.env.WHATSAPP_TEST_PHONE_NUMBER || '+1 (555) 194-5793',
+    businessPortfolioId: process.env.WHATSAPP_BUSINESS_PORTFOLIO_ID || '1164845869271348',
+    webhookUrl: process.env.WHATSAPP_WEBHOOK_URL || 'https://aiagent.erpsuite.store/api/whatsapp/webhook',
   },
   gemini: {
     apiKey: process.env.GEMINI_API_KEY || '',

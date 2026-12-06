@@ -1,11 +1,20 @@
 // Embedded Signup — NOTES ONLY. NOT IMPLEMENTED YET.
 // Canonical stub (ported from archived src/whatsapp/embeddedSignup.js).
-// BLOCKED:
-//  - Meta App "erpsuite" exists (App ID 1419527270258251, Development mode,
-//    2026-12-06) but the test WABA / test phone number do not yet exist —
-//    Meta blocks creating a business portfolio for 1 hour after a new
-//    Facebook account; retry about 04:45 PKT on 2026-12-06.
-//  - Business Verification, App Review (whatsapp_business_messaging /
+// DONE 2026-12-06:
+//  - Meta App "erpsuite" exists (App ID 1419527270258251, Development mode)
+//  - Business portfolio "Erpsuite" exists (business ID 1164845869271348)
+//  - Step 1 "Claim a WhatsApp test number" — COMPLETED:
+//    test WABA ID 1125014660368469, test phone number ID 1530930656766890,
+//    test phone number +1 (555) 194-5793. A temporary access token was
+//    generated via Facebook Login for Business (scopes
+//    whatsapp_business_management + whatsapp_business_messaging); its
+//    VALUE was never shared and is NOT in this repo — copy it from the
+//    Meta App dashboard into the Hostinger env var WHATSAPP_ACCESS_TOKEN.
+//  - Business email confirmation (link sent to erpsuite98@gmail.com) is
+//    still PENDING — user action, not a code task.
+// BLOCKED (production, not started):
+//  - Step 2 Production setup, Step 3 Business verification,
+//    App Review (whatsapp_business_messaging /
 //    whatsapp_business_management), Advanced Access, Tech Provider status
 //    — all UNVERIFIED / TO CHECK.
 //  - Ordinary developer test access does NOT automatically authorise
@@ -18,16 +27,21 @@ const config = require('../config/env');
 
 const EMBEDDED_SIGNUP_STATUS = {
   appId: config.meta.appId || null,
+  wabaId: config.meta.wabaId || null,
+  phoneNumberId: config.meta.phoneNumberId || null,
+  testPhoneNumber: config.meta.testPhoneNumber || null,
+  testNumberClaimed: Boolean(config.meta.wabaId && config.meta.phoneNumberId),
+  businessEmailConfirmationPending: true,
   implemented: false,
   blockedOn: [
-    'Test WABA / test phone number (business portfolio 1-hour block)',
     'Business Verification',
     'App Review: whatsapp_business_messaging, whatsapp_business_management',
     'Advanced Access',
     'Tech Provider status (for onboarding other businesses)',
+    'Business email confirmation (link sent to erpsuite98@gmail.com)',
   ],
   requiredPermissions: ['whatsapp_business_messaging', 'whatsapp_business_management'],
-  webhookUrl: 'https://aiagent.erpsuite.store/api/whatsapp/webhook',
+  webhookUrl: config.meta.webhookUrl || 'https://aiagent.erpsuite.store/api/whatsapp/webhook',
 };
 
 async function exchangeCodeForToken(code, fetchImpl) {

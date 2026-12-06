@@ -200,9 +200,9 @@ GET /api/whatsapp/webhook
 
 ### 5.3 Outgoing messages (sending)
 
-- Send via `POST https://graph.facebook.com/v21.0/{phone_number_id}/messages`
-  (API version **TO CHECK** against the current Meta docs at build time — do not hard-code
-  an outdated version).
+- Send via `POST https://graph.facebook.com/v27.0/{phone_number_id}/messages`
+  (Graph API v27.0 — latest in Meta's changelog, released 4 Nov 2026, checked
+  2026-12-06; v21.0 is removed 21 Jan 2027. Re-confirm at deploy time.)
 - Headers: `Authorization: Bearer <decrypted tenant token>`.
 - Body: messaging_product=whatsapp, to, type=text/template as appropriate.
 - Only send inside the 24-hour customer-service window for free-form text, unless a
